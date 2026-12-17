@@ -1,0 +1,57 @@
+name: Build APK
+
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Ekstrak MusikKu.zip otomatis
+        run: |
+          test -f MusikKu.zip || { echo "MusikKu.zip tidak ada di root repo"; exit 1; }
+          mkdir project
+          unzip -q MusikKu.zip -d project
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      - name: Install dependencies
+        working-directory: project
+        run: npm install
+
+      - name: Suntik API key dari GitHub Secrets
+        working-directory: project
+        env:
+          YT_KEYS: ${{ secrets.YT_KEYS }}
+        run: npm run inject
+
+      - name: Buat project Android + pasang icon
+        working-directory: project
+        run: |
+          npx cap add android
+          npx cap sync android
+          cp -r icons/res/. android/app/src/main/res/
+
+      - name: Build APK
+        working-directory: project/android
+        run: ./gradlew assembleDebug --no-daemon
+
+      - name: Ganti nama APK
+        run: cp project/android/app/build/outputs/apk/debug/app-debug.apk MusikKu.apk
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: MusikKu-apk
+          path: MusikKu.apk
+          retention-days: 30
